@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.21.0](https://git.0xmax42.io/actions/auto-changelog-release-action/compare/v1.20.0..v1.21.0) - 2026-12-21
+
+### 🚀 Features
+
+- Add optional post-version-bump hook (#59) - ([3a7dcf4](https://git.0xmax42.io/actions/auto-changelog-release-action/commit/3a7dcf45ab05a440fae6dcd51f62b62fac89ab21))
+
+### 🐛 Bug Fixes
+
+- *(ci)* Update pinned self-release action to v1.19.9 (#64) - ([7d6037e](https://git.0xmax42.io/actions/auto-changelog-release-action/commit/7d6037e72b746da4de7f24d1e10277d96a11cccb))
+
+### 📦 Dependencies
+
+- *(deps)* Update dependency ruff to v0.17.6 - ([5ccd734](https://git.0xmax42.io/actions/auto-changelog-release-action/commit/5ccd73439a1a637ed22bf9ce628caa9d036c294c))
+
 ## [1.20.0](https://git.0xmax42.io/actions/auto-changelog-release-action/compare/v1.19.9..v1.20.0) - 2026-11-26
 
 ### 🚀 Features
