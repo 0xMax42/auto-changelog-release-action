@@ -144,6 +144,9 @@ The action also exposes outputs on the step that runs it via `steps.<id>.outputs
 | `major_patterns` | no | `""` | Newline-separated regular expressions that trigger a major version bump. |
 | `minor_patterns` | no | `""` | Newline-separated regular expressions that trigger a minor version bump. |
 | `patch_patterns` | no | `""` | Newline-separated regular expressions that trigger a patch version bump. |
+| `post_version_bump` | no | `""` | Optional Bash script executed after an automatic version bump and before its commit. |
+| `post_version_bump_env` | no | `""` | Newline-separated names of additional environment variables to forward to the hook. Requires a hook. |
+| `version_bump_files` | no | `""` | Newline-separated additional repository-relative files allowed in the version bump commit. Requires a hook. |
 | `git_cliff_offline` | no | `"true"` | If `true`, runs `git-cliff` in offline mode and skips remote metadata lookups. |
 | `commit_unreleased_changelog` | no | `"false"` | If `true`, commits and pushes an updated unreleased changelog on non-release runs. Generation is unaffected. |
 | `trigger_release_workflows` | no | `"false"` | On Gitea hosts supporting the trigger_workflows release API option, if `true`, adds `"trigger_workflows": true` to the release API payload. The input has no effect on GitHub. |
@@ -195,6 +198,56 @@ with:
 ```
 
 If the regex does not match, the action fails instead of guessing.
+
+### Post-version-bump hook
+
+A hook can synchronize derived version files after the action updates the authoritative version file, before creating the version commit. It runs only for an actual automatic bump, not for manual version changes or unreleased changelog generation. Existing workflows without a hook keep their previous behavior.
+
+For Cargo (install the required toolchain in the calling workflow):
+
+```yaml
+with:
+  version_file: Cargo.toml
+  version_regex: '^version\s*=\s*"([^"]+)"'
+  post_version_bump: |
+    cargo update --workspace
+  version_bump_files: |
+    Cargo.lock
+```
+
+For npm:
+
+```yaml
+with:
+  version_file: package.json
+  version_regex: '"version"\s*:\s*"([^"]+)"'
+  post_version_bump: |
+    npm version "$VERSION_AFTER" --allow-same-version --no-git-tag-version --ignore-scripts
+  version_bump_files: |
+    package-lock.json
+```
+
+The hook runs from the repository root using Bash with errexit, pipefail and closed standard input. It receives `VERSION_BEFORE`, `VERSION_AFTER`, `VERSION_BUMP` (major, minor or patch), and `VERSION_FILE` (repository-relative path). The subprocess environment forwards only PATH, HOME, TMPDIR, LANG, LC_ALL, CARGO_HOME, RUSTUP_HOME and RUSTUP_TOOLCHAIN when set, plus the version context and explicitly requested variables. Use `post_version_bump_env` to forward additional variable names from the calling step's environment. Specify one name per line, not assignments or values. Empty values are allowed; invalid names and unset requested variables fail before the version file is changed. The action-provided version context and `GIT_OPTIONAL_LOCKS` take precedence over inherited values. Additional variables are not forwarded to the hook's Git state validation commands.
+
+For example, to authorize a private package registry, declare the token in the calling step's `env` and name it in `post_version_bump_env`:
+
+```yaml
+- uses: https://git.0xmax42.io/actions/auto-changelog-release-action@v1
+  env:
+    PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+  with:
+    post_version_bump_env: |
+      PACKAGE_TOKEN
+    post_version_bump: |
+      # Configure the registry and synchronize the lockfile.
+      ./scripts/synchronize-version-lockfile.sh
+    version_bump_files: |
+      package-lock.json
+```
+
+Release tokens and other workflow variables are not automatically inherited by the hook. Explicitly forwarded credentials are available to the hook and its child processes; forward only what the hook needs. Hooks are trusted workflow code, not sandboxed; HOME and repository credentials may still be accessible.
+
+The hook requires a clean worktree and index before the bump. The version file and declared files must not have `assume-unchanged` or `skip-worktree` set. Explicit repository or index overrides (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`) are not supported with the hook. Git state validation, staging and committing use the same restricted Git environment, preserving Git configuration paths and commit identity but not the additional hook variables. Additional paths must be literal repository-relative regular files (no symlinks or parent traversal); new files are supported if declared. Only the authoritative version file and declared files may change; changes hidden from Git status (such as ignored files) are not checked. The hook may read Git history and metadata, but must not alter Git state or push changes. The action compares HEAD, the current branch, local refs (including tags) and logical index entries before and after the hook. It sets `GIT_OPTIONAL_LOCKS=0` to suppress optional Git writes. This detects persistent changes to the captured state, not transient changes, Git configuration, internal caches or remote side effects. The action also validates the authoritative version and declared file changes before staging the files together and committing. A nonzero exit or validation failure stops release processing; local changes are not automatically rolled back. The action never automatically installs hook toolchains.
 
 ### Pre-releases and version suffixes
 
